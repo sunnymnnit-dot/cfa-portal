@@ -15,6 +15,7 @@ const APP = {
   qbankPage: 1,
   qbankFilter: { topic: 'all', difficulty: 'all', search: '' },
   allQuestions: [],
+  aiGenerating: false,
   chartInstances: {}
 };
 
@@ -29,14 +30,115 @@ function saveActivity(entry) {
 function getProgressKey(level, topic) { return `L${level}_${topic}`; }
 function getTopicProgress(level, topic) { return APP.progress[getProgressKey(level, topic)] || { quizScores: [], studied: false }; }
 function mergeQuestions() {
+  const ai = JSON.parse(localStorage.getItem('cfa_ai_questions') || '[]');
   APP.allQuestions = [
     ...(typeof L1_Q_ETHICS_QUANT !== 'undefined' ? L1_Q_ETHICS_QUANT : []),
     ...(typeof L1_Q_ECON_FRA !== 'undefined' ? L1_Q_ECON_FRA : []),
     ...(typeof L1_Q_CORP_EQUITY_FI !== 'undefined' ? L1_Q_CORP_EQUITY_FI : []),
     ...(typeof L1_Q_DERIV_ALTS_PORT !== 'undefined' ? L1_Q_DERIV_ALTS_PORT : []),
     ...(typeof L2_QUESTIONS !== 'undefined' ? L2_QUESTIONS : []),
-    ...(typeof L3_QUESTIONS !== 'undefined' ? L3_QUESTIONS : [])
+    ...(typeof L3_QUESTIONS !== 'undefined' ? L3_QUESTIONS : []),
+    ...ai
   ];
+}
+
+// ---- AI Question Generation ----
+function getApiKey() { return localStorage.getItem('cfa_api_key') || ''; }
+
+function showApiKeyModal() {
+  const existing = getApiKey();
+  const modal = document.getElementById('api-key-modal');
+  if (modal) {
+    document.getElementById('api-key-input').value = existing;
+    modal.style.display = 'flex';
+  }
+}
+function closeApiKeyModal() {
+  const modal = document.getElementById('api-key-modal');
+  if (modal) modal.style.display = 'none';
+}
+function saveApiKeyFromModal() {
+  const key = document.getElementById('api-key-input').value.trim();
+  if (!key) return alert('Please enter your Anthropic API key.');
+  localStorage.setItem('cfa_api_key', key);
+  closeApiKeyModal();
+  alert('API key saved. You can now generate unlimited questions!');
+}
+function clearAIQuestions() {
+  if (!confirm('Delete all AI-generated questions?')) return;
+  localStorage.removeItem('cfa_ai_questions');
+  mergeQuestions();
+  renderQBankList();
+  alert('AI questions cleared.');
+}
+
+async function generateAIQuestions(topic, count, difficulty) {
+  count = count || 10;
+  difficulty = difficulty || 'medium';
+  const apiKey = getApiKey();
+  if (!apiKey) { showApiKeyModal(); return; }
+  if (APP.aiGenerating) return;
+
+  const btn = document.getElementById('ai-gen-btn');
+  const status = document.getElementById('ai-gen-status');
+  APP.aiGenerating = true;
+  if (btn) { btn.disabled = true; btn.textContent = '⏳ Generating...'; }
+  if (status) status.textContent = '';
+
+  const topicData = getTopics().find(t => t.id === topic) || { name: topic, subtopics: [] };
+  const subtopics = (topicData.subtopics || []).join(', ') || topicData.name;
+  const ts = Date.now();
+
+  const prompt = `Generate ${count} CFA Level ${APP.level} exam-style multiple choice questions on "${topicData.name}".
+Subtopics: ${subtopics}
+Difficulty: ${difficulty}
+
+Return ONLY a JSON array (no markdown fences):
+[{"id":"ai_${ts}_0","level":${APP.level},"topic":"${topic}","subtopic":"subtopic name","difficulty":"${difficulty}","question":"Question text?","options":["A. option","B. option","C. option","D. option"],"correct":0,"explanation":"Full explanation."}]
+
+Rules: options prefixed A. B. C. D. | correct is 0-indexed | match real CFA exam style | thorough explanations`;
+
+  try {
+    const res = await fetch('https://api.anthropic.com/v1/messages', {
+      method: 'POST',
+      headers: {
+        'Content-Type': 'application/json',
+        'x-api-key': apiKey,
+        'anthropic-version': '2023-06-01',
+        'anthropic-dangerous-direct-browser-access': 'true'
+      },
+      body: JSON.stringify({
+        model: 'claude-haiku-4-5-20251001',
+        max_tokens: 4096,
+        messages: [{ role: 'user', content: prompt }]
+      })
+    });
+
+    if (!res.ok) {
+      const err = await res.json();
+      throw new Error(err.error?.message || `API error ${res.status}`);
+    }
+
+    const data = await res.json();
+    let raw = data.content[0].text.trim()
+      .replace(/^```json\s*/i, '').replace(/^```\s*/i, '').replace(/\s*```$/i, '').trim();
+
+    const newQs = JSON.parse(raw);
+    newQs.forEach((q, i) => { q.id = `ai_${ts}_${i}`; q.level = APP.level; q.topic = topic; });
+
+    const existing = JSON.parse(localStorage.getItem('cfa_ai_questions') || '[]');
+    const combined = [...existing, ...newQs];
+    localStorage.setItem('cfa_ai_questions', JSON.stringify(combined));
+    mergeQuestions();
+    renderQBankList();
+
+    if (status) status.innerHTML = `<span style="color:var(--green)">✓ Added ${newQs.length} new questions! Total AI questions: ${combined.length}</span>`;
+  } catch (err) {
+    if (status) status.innerHTML = `<span style="color:var(--red)">Error: ${err.message}</span>`;
+  } finally {
+    APP.aiGenerating = false;
+    if (btn) { btn.disabled = false; btn.textContent = '✨ Generate Questions'; }
+  }
 }
 function getQuestionsForLevel(level) { return APP.allQuestions.filter(q => q.level === level); }
 function getQuestionsForTopic(level, topic) { return APP.allQuestions.filter(q => q.level === level && q.topic === topic); }
@@ -570,10 +672,40 @@ function startQuizTimer() {
 function renderQBank(container) {
   const questions = getQuestionsForLevel(APP.level);
   const topics = getTopics();
+  const aiCount = JSON.parse(localStorage.getItem('cfa_ai_questions') || '[]').filter(q => q.level === APP.level).length;
+  const hasKey = !!getApiKey();
 
   container.innerHTML = `
 <div class="page-title">Q&A Bank — Level ${['I','II','III'][APP.level-1]}</div>
-<div class="page-sub">${questions.length} questions — search, filter, and review with answers</div>
+<div class="page-sub">${questions.length} questions (${aiCount} AI-generated) — search, filter, and review with answers</div>
+
+<div class="ai-gen-panel">
+  <div style="display:flex;align-items:center;gap:10px;flex-wrap:wrap">
+    <span style="font-weight:600;color:var(--gold)">✨ AI Question Generator</span>
+    ${!hasKey ? `<button class="btn-secondary" style="font-size:12px;padding:4px 10px" onclick="showApiKeyModal()">🔑 Set API Key</button>` : `<span style="font-size:12px;color:var(--green)">✓ API key set</span><button class="btn-secondary" style="font-size:12px;padding:4px 10px" onclick="showApiKeyModal()">Change Key</button>`}
+  </div>
+  <div style="display:flex;gap:8px;flex-wrap:wrap;margin-top:10px;align-items:center">
+    <select id="ai-topic" style="padding:6px 10px;border-radius:6px;border:1px solid var(--border);background:var(--bg2);color:var(--text1);font-size:13px">
+      ${topics.map(t=>`<option value="${t.id}">${t.icon} ${t.name}</option>`).join('')}
+    </select>
+    <select id="ai-count" style="padding:6px 10px;border-radius:6px;border:1px solid var(--border);background:var(--bg2);color:var(--text1);font-size:13px">
+      <option value="5">5 questions</option>
+      <option value="10" selected>10 questions</option>
+      <option value="20">20 questions</option>
+      <option value="30">30 questions</option>
+    </select>
+    <select id="ai-diff" style="padding:6px 10px;border-radius:6px;border:1px solid var(--border);background:var(--bg2);color:var(--text1);font-size:13px">
+      <option value="easy">Easy</option>
+      <option value="medium" selected>Medium</option>
+      <option value="hard">Hard</option>
+      <option value="mixed">Mixed</option>
+    </select>
+    <button id="ai-gen-btn" class="btn-primary" onclick="generateAIQuestions(document.getElementById('ai-topic').value, +document.getElementById('ai-count').value, document.getElementById('ai-diff').value)">✨ Generate Questions</button>
+    ${aiCount > 0 ? `<button class="btn-secondary" style="font-size:12px" onclick="clearAIQuestions()">🗑 Clear AI (${aiCount})</button>` : ''}
+  </div>
+  <div id="ai-gen-status" style="margin-top:8px;font-size:13px"></div>
+</div>
+
 <div class="qbank-controls">
   <input type="text" id="qb-search" placeholder="Search questions..." oninput="qbankFilter()" value="${APP.qbankFilter.search}">
   <select id="qb-topic" onchange="qbankFilter()">
