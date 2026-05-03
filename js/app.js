@@ -43,7 +43,7 @@ function mergeQuestions() {
 }
 
 // ---- AI Question Generation ----
-function getApiKey() { return window.ANTHROPIC_API_KEY || localStorage.getItem('cfa_api_key') || ''; }
+function getApiKey() { return (window.ANTHROPIC_API_KEY || localStorage.getItem('cfa_api_key') || '').trim(); }
 
 function showApiKeyModal() {
   const existing = getApiKey();
