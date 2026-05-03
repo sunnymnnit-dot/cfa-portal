@@ -1,0 +1,165 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>CFA Study Portal — L1 · L2 · L3</title>
+<link rel="stylesheet" href="css/styles.css">
+<script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.0/dist/chart.umd.min.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/mermaid@10/dist/mermaid.min.js"></script>
+</head>
+<body>
+
+<!-- SIDEBAR -->
+<aside id="sidebar">
+  <div id="logo">
+    <div class="logo-icon">CFA</div>
+    <div class="logo-text">Study Portal</div>
+  </div>
+
+  <!-- Level Switcher -->
+  <div id="level-switcher">
+    <button class="lvl-btn active" data-level="1">Level I</button>
+    <button class="lvl-btn" data-level="2">Level II</button>
+    <button class="lvl-btn" data-level="3">Level III</button>
+  </div>
+
+  <!-- Nav Menu -->
+  <nav id="main-nav">
+    <a href="#" class="nav-item active" data-view="dashboard">
+      <span class="nav-icon">⊞</span> Dashboard
+    </a>
+    <a href="#" class="nav-item" data-view="topics">
+      <span class="nav-icon">📚</span> Study Notes
+    </a>
+    <a href="#" class="nav-item" data-view="conceptmaps">
+      <span class="nav-icon">🗺</span> Concept Maps
+    </a>
+    <a href="#" class="nav-item" data-view="videos">
+      <span class="nav-icon">▶</span> Videos
+    </a>
+    <a href="#" class="nav-item" data-view="flashcards">
+      <span class="nav-icon">🃏</span> Flashcards
+    </a>
+    <a href="#" class="nav-item" data-view="quiz">
+      <span class="nav-icon">✎</span> Quizzes
+    </a>
+    <a href="#" class="nav-item" data-view="qbank">
+      <span class="nav-icon">❓</span> Q&amp;A Bank
+    </a>
+    <a href="#" class="nav-item" data-view="mocktest">
+      <span class="nav-icon">🎓</span> Mock Tests
+    </a>
+    <a href="#" class="nav-item" data-view="progress">
+      <span class="nav-icon">📈</span> Progress
+    </a>
+  </nav>
+
+  <div id="sidebar-footer">
+    <div id="exam-countdown"></div>
+  </div>
+</aside>
+
+<!-- MAIN CONTENT -->
+<main id="main-content">
+  <div id="topbar">
+    <div id="breadcrumb"></div>
+    <div id="topbar-right">
+      <span id="current-level-badge">Level I</span>
+      <button id="theme-toggle" onclick="toggleTheme()">☀</button>
+    </div>
+  </div>
+  <div id="view-container"></div>
+</main>
+
+<!-- QUIZ MODAL -->
+<div id="quiz-modal" class="modal hidden">
+  <div class="modal-content wide">
+    <div id="quiz-header">
+      <h2 id="quiz-title"></h2>
+      <div id="quiz-meta">
+        <span id="quiz-progress-text"></span>
+        <span id="quiz-timer"></span>
+        <button class="btn-danger" onclick="exitQuiz()">Exit</button>
+      </div>
+    </div>
+    <div id="quiz-progress-bar"><div id="quiz-progress-fill"></div></div>
+    <div id="quiz-body"></div>
+    <div id="quiz-nav">
+      <button id="quiz-prev" class="btn-secondary" onclick="quizPrev()">← Previous</button>
+      <button id="quiz-next" class="btn-primary" onclick="quizNext()">Next →</button>
+      <button id="quiz-submit" class="btn-success hidden" onclick="submitQuiz()">Submit Quiz</button>
+    </div>
+  </div>
+</div>
+
+<!-- MOCK TEST MODAL -->
+<div id="mock-modal" class="modal hidden">
+  <div class="modal-content wide">
+    <div id="mock-header">
+      <h2 id="mock-title"></h2>
+      <div id="mock-meta">
+        <span id="mock-session-info"></span>
+        <span id="mock-timer"></span>
+        <button class="btn-warning" onclick="pauseMock()">⏸ Pause</button>
+        <button class="btn-danger" onclick="exitMock()">Exit</button>
+      </div>
+    </div>
+    <div id="mock-progress-bar"><div id="mock-progress-fill"></div></div>
+    <div id="mock-body"></div>
+    <div id="mock-nav">
+      <button id="mock-prev" class="btn-secondary" onclick="mockPrev()">← Prev</button>
+      <span id="mock-q-counter"></span>
+      <button id="mock-next" class="btn-primary" onclick="mockNext()">Next →</button>
+      <button id="mock-end" class="btn-success hidden" onclick="submitMock()">End Exam</button>
+    </div>
+  </div>
+</div>
+
+<!-- REVIEW MODAL (quiz/mock results) -->
+<div id="review-modal" class="modal hidden">
+  <div class="modal-content wide">
+    <div id="review-header">
+      <h2>Results</h2>
+      <button class="btn-secondary" onclick="closeReview()">✕ Close</button>
+    </div>
+    <div id="review-body"></div>
+  </div>
+</div>
+
+<!-- FLASHCARD MODAL -->
+<div id="fc-modal" class="modal hidden">
+  <div class="modal-content">
+    <div id="fc-header">
+      <h2 id="fc-title"></h2>
+      <div>
+        <span id="fc-counter"></span>
+        <button class="btn-secondary" onclick="exitFlashcards()">✕</button>
+      </div>
+    </div>
+    <div id="fc-card" onclick="flipCard()">
+      <div id="fc-front"></div>
+      <div id="fc-back" class="hidden"></div>
+      <div id="fc-flip-hint">Click to flip</div>
+    </div>
+    <div id="fc-nav">
+      <button class="btn-danger" onclick="fcRate(0)">✗ Hard</button>
+      <button class="btn-warning" onclick="fcRate(1)">≈ OK</button>
+      <button class="btn-success" onclick="fcRate(2)">✓ Easy</button>
+    </div>
+  </div>
+</div>
+
+<script src="js/data/topics.js"></script>
+<script src="js/data/l1-q-ethics-quant.js"></script>
+<script src="js/data/l1-q-econ-fra.js"></script>
+<script src="js/data/l1-q-corp-equity-fi.js"></script>
+<script src="js/data/l1-q-deriv-alts-port.js"></script>
+<script src="js/data/l2-questions.js"></script>
+<script src="js/data/l3-questions.js"></script>
+<script src="js/data/notes.js"></script>
+<script src="js/data/conceptmaps.js"></script>
+<script src="js/data/videos.js"></script>
+<script src="js/app.js"></script>
+</body>
+</html>
